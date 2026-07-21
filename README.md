@@ -17,8 +17,12 @@ An enterprise-grade multi-agent career preparation workstation that helps candid
 ### Project Background & Motivation
 Modern job preparation is fragmented. Candidates and students struggle to understand their specific skill gaps when targeting roles. Traditional automated screening systems (ATS) rely on rigid keyword matching, filtering out qualified candidates who lack specific phrasing. Additionally, manual evaluation of resume alignment is slow and subjective, leaving candidates without constructive feedback.
 
-**What Made Us Build This:** 
-We built **Semmal** to bridge this gap. Our motivation is to help candidates and students understand exactly where they stand relative to real-world job requirements, identify their technical and behavioral skill gaps, and provide them with personalized, AI-driven interview preparation plans to target their desired job roles.
+**My Machine Learning Journey & Why I Built This:**
+The resume and Job Description (JD) keyword matching ML model integrated into Semmal marks the very beginning of my Machine Learning journey. When I started, I used a simple Logistic Regression model. Driven by curiosity, I then experimented with Random Forest and eventually had the idea of putting multiple models (Logistic Regression, Random Forest, Gradient Boosting) into a "race" to see which performed best. 
+
+I also encountered class imbalance issues early on. At first, I learned basic oversampling techniques, and my knowledge has since grown to encompass advanced techniques like MLSMOTE, SMOTE, and KNN imputation to create synthetic datasets for minority classes. 
+
+I integrated this early ML keyword-matching model into Semmal to reflect my learning growth and provide a rock-solid, deterministic foundation for the application. Our overarching motivation is to help candidates and students understand exactly where they stand relative to real-world job requirements, identify their technical and behavioral skill gaps, and provide them with personalized, AI-driven interview preparation plans to target their desired job roles.
 
 ### Technical Roadblocks & Challenges Faced
 During the development and scaling of the multi-agent system, we encountered several advanced architectural challenges:

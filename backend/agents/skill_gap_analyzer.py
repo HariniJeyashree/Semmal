@@ -61,10 +61,25 @@ async def analyze_skill_gap(resume_text: str, job_description: str) -> dict:
     Agent: Skill Gap Analyzer
     Uses unified LLM client to diff resume against JD, then uses DDGS to fetch real verified learning resources.
     """
+    from core.ml_resume_scorer import extract_skills
+    
+    # Run exact keyword prediction from the ML model
+    resume_skills = extract_skills(resume_text)
+    jd_skills = extract_skills(job_description)
+    
+    ml_matching = list(resume_skills & jd_skills)
+    ml_missing = list(jd_skills - resume_skills)
+
     prompt = f"""
     Analyze the following Resume and Job Description.
     Identify technical and soft skills that are required by the JD but missing from the Resume.
     Do NOT generate URLs or resources. Just identify the skills and their importance.
+    
+    Our internal ML model has already predicted the following exact keyword matches:
+    - ML Predicted Matching Skills: {ml_matching}
+    - ML Predicted Missing Skills: {ml_missing}
+    
+    Please combine your own contextual analysis with these ML predictions to form a comprehensive list of missing and matching skills. Include the exact keyword matches predicted by the ML model where appropriate.
     
     Resume:
     {resume_text}

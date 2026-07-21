@@ -1,0 +1,26 @@
+{
+  "best_model": "gradient_boosting",
+  "results": {
+    "logistic_regression": {
+      "accuracy": 0.565,
+      "precision": 0.546,
+      "recall": 0.511,
+      "f1": 0.513,
+      "train_accuracy": 0.623
+    },
+    "random_forest": {
+      "accuracy": 0.82,
+      "precision": 0.923,
+      "recall": 0.713,
+      "f1": 0.798,
+      "train_accuracy": 0.862
+    },
+    "gradient_boosting": {
+      "accuracy": 0.924,
+      "precision": 0.903,
+      "recall": 0.957,
+      "f1": 0.927,
+      "train_accuracy": 0.952
+    }
+  }
+}
