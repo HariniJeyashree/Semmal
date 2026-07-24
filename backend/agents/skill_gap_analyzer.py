@@ -27,34 +27,31 @@ class SkillGapAnalysis(BaseModel):
     llm_provider: str = Field(default="", description="The LLM provider used")
 
 async def fetch_resources_for_skill(skill: str) -> List[Resource]:
-    import asyncio
+    import urllib.parse
     
-    def _search():
-        resources = []
-        try:
-            from ddgs import DDGS
-            with DDGS() as ddgs:
-                # Targeted search against known educational sites
-                query = f'"{skill}" tutorial site:freecodecamp.org OR site:developer.mozilla.org OR site:khanacademy.org OR site:youtube.com'
-                results = list(ddgs.text(query, max_results=5))
-                
-                for r in results:
-                    title = r.get('title', '')
-                    url = r.get('href', '')
-                    
-                    # Trust the search engine's relevance since we quote the skill
-                    res_type = "Video" if "youtube.com" in url else "Course / Docs"
-                    resources.append(Resource(title=title, url=url, type=res_type))
-                    
-                    if len(resources) >= 3:
-                        break
-        except Exception as e:
-            print(f"DDGS search failed for {skill}: {e}")
-        return resources
-
-    # Run blocking search in a thread pool
-    loop = asyncio.get_event_loop()
-    return await loop.run_in_executor(None, _search)
+    # We provide direct, extremely reliable search links to the top learning platforms
+    # This acts as a robust mechanism since web scrapers like duckduckgo_search frequently break
+    encoded_skill = urllib.parse.quote(f"{skill} tutorial")
+    
+    resources = [
+        Resource(
+            title=f"Learn {skill} on YouTube",
+            url=f"https://www.youtube.com/results?search_query={encoded_skill}",
+            type="Video"
+        ),
+        Resource(
+            title=f"{skill} Guides on FreeCodeCamp",
+            url=f"https://www.freecodecamp.org/news/search/?query={encoded_skill}",
+            type="Course / Docs"
+        ),
+        Resource(
+            title=f"Search {skill} on Coursera",
+            url=f"https://www.coursera.org/search?query={encoded_skill}",
+            type="Course"
+        )
+    ]
+    
+    return resources
 
 async def analyze_skill_gap(resume_text: str, job_description: str) -> dict:
     """
