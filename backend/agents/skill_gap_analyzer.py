@@ -2,6 +2,15 @@ import json
 from pydantic import BaseModel, Field
 from typing import List
 from core.llm_client import generate_completion
+import urllib.parse
+
+class RawSkillGap(BaseModel):
+    skill: str = Field(description="The missing skill")
+    importance: str = Field(description="Why this skill is important for the role (High, Medium, Low)")
+
+class RawSkillGapAnalysis(BaseModel):
+    missing_skills: List[RawSkillGap] = Field(description="List of skills required by JD but missing in Resume")
+    matching_skills: List[str] = Field(description="List of skills present in both JD and Resume")
 
 class Resource(BaseModel):
     title: str = Field(description="Title of the resource (e.g. course name, docs)")
@@ -11,12 +20,39 @@ class Resource(BaseModel):
 class SkillGap(BaseModel):
     skill: str = Field(description="The missing skill")
     importance: str = Field(description="Why this skill is important for the role (High, Medium, Low)")
-    resources: List[Resource] = Field(description="2-3 free learning resources for this skill. MUST be real, extremely reliable URLs (e.g., official documentation, freecodecamp.org, coursera.org). Do not hallucinate URLs.")
+    resources: List[Resource] = Field(description="2-3 free learning resources for this skill")
 
 class SkillGapAnalysis(BaseModel):
     missing_skills: List[SkillGap] = Field(description="List of skills required by JD but missing in Resume")
     matching_skills: List[str] = Field(description="List of skills present in both JD and Resume")
     llm_provider: str = Field(default="", description="The LLM provider used")
+
+
+def generate_reliable_resources(skill: str) -> List[dict]:
+    """Generates guaranteed-valid search URLs instead of relying on LLM hallucinations."""
+    if not skill:
+        return []
+    
+    encoded_skill = urllib.parse.quote(skill)
+    encoded_query = urllib.parse.quote(f"{skill} tutorial")
+    
+    return [
+        {
+            "title": f"Watch {skill} Tutorials on YouTube",
+            "url": f"https://www.youtube.com/results?search_query={encoded_query}",
+            "type": "Video"
+        },
+        {
+            "title": f"Search {skill} on FreeCodeCamp",
+            "url": f"https://www.freecodecamp.org/news/search/?query={encoded_skill}",
+            "type": "Documentation / Article"
+        },
+        {
+            "title": f"Find {skill} Courses on Coursera",
+            "url": f"https://www.coursera.org/search?query={encoded_skill}",
+            "type": "Course"
+        }
+    ]
 
 
 async def analyze_skill_gap(resume_text: str, job_description: str) -> dict:
@@ -36,8 +72,7 @@ async def analyze_skill_gap(resume_text: str, job_description: str) -> dict:
     prompt = f"""
     Analyze the following Resume and Job Description.
     Identify technical and soft skills that are required by the JD but missing from the Resume.
-    For each missing skill, provide 2-3 links to real, free learning resources (e.g., official documentation, freecodecamp.org tutorials). 
-    Do not invent or hallucinate URLs. If you are unsure of an exact course URL, provide a link to the official documentation or a reliable search on a known platform (e.g., https://www.freecodecamp.org/news/search/?query=[skill]).
+    Do NOT generate URLs or resources. Just identify the skills and their importance.
     
     Our internal ML model has already predicted the following exact keyword matches:
     - ML Predicted Matching Skills: {ml_matching}
@@ -52,11 +87,24 @@ async def analyze_skill_gap(resume_text: str, job_description: str) -> dict:
     {job_description}
     """
     
-    response = await generate_completion(prompt, SkillGapAnalysis)
+    response = await generate_completion(prompt, RawSkillGapAnalysis)
     raw_data = response["data"]
+    
+    # Hydrate with reliable programmatic search URLs
+    hydrated_missing_skills = []
+    
+    for missing_skill in raw_data.get("missing_skills", []):
+        skill_name = missing_skill.get("skill", "")
+        resources = generate_reliable_resources(skill_name)
+        
+        hydrated_missing_skills.append({
+            "skill": skill_name,
+            "importance": missing_skill.get("importance", "Medium"),
+            "resources": resources
+        })
         
     return {
-        "missing_skills": raw_data.get("missing_skills", []),
+        "missing_skills": hydrated_missing_skills,
         "matching_skills": raw_data.get("matching_skills", []),
         "llm_provider": response["provider"]
     }
