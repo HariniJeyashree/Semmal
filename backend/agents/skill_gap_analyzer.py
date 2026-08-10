@@ -4,14 +4,6 @@ from typing import List
 from core.llm_client import generate_completion
 import urllib.parse
 
-class RawSkillGap(BaseModel):
-    skill: str = Field(description="The missing skill")
-    importance: str = Field(description="Why this skill is important for the role (High, Medium, Low)")
-
-class RawSkillGapAnalysis(BaseModel):
-    missing_skills: List[RawSkillGap] = Field(description="List of skills required by JD but missing in Resume")
-    matching_skills: List[str] = Field(description="List of skills present in both JD and Resume")
-
 class Resource(BaseModel):
     title: str = Field(description="Title of the resource (e.g. course name, docs)")
     url: str = Field(description="URL to the free resource")
@@ -20,39 +12,12 @@ class Resource(BaseModel):
 class SkillGap(BaseModel):
     skill: str = Field(description="The missing skill")
     importance: str = Field(description="Why this skill is important for the role (High, Medium, Low)")
-    resources: List[Resource] = Field(description="2-3 free learning resources for this skill")
+    resources: List[Resource] = Field(description="2-3 specific free learning resources for this skill.")
 
 class SkillGapAnalysis(BaseModel):
     missing_skills: List[SkillGap] = Field(description="List of skills required by JD but missing in Resume")
     matching_skills: List[str] = Field(description="List of skills present in both JD and Resume")
     llm_provider: str = Field(default="", description="The LLM provider used")
-
-
-def generate_reliable_resources(skill: str) -> List[dict]:
-    """Generates guaranteed-valid search URLs instead of relying on LLM hallucinations."""
-    if not skill:
-        return []
-    
-    encoded_skill = urllib.parse.quote(skill)
-    encoded_query = urllib.parse.quote(f"{skill} tutorial")
-    
-    return [
-        {
-            "title": f"Watch {skill} Tutorials on YouTube",
-            "url": f"https://www.youtube.com/results?search_query={encoded_query}",
-            "type": "Video"
-        },
-        {
-            "title": f"Search {skill} on FreeCodeCamp",
-            "url": f"https://www.freecodecamp.org/news/search/?query={encoded_skill}",
-            "type": "Documentation / Article"
-        },
-        {
-            "title": f"Find {skill} Courses on Coursera",
-            "url": f"https://www.coursera.org/search?query={encoded_skill}",
-            "type": "Course"
-        }
-    ]
 
 
 async def analyze_skill_gap(resume_text: str, job_description: str) -> dict:
@@ -72,7 +37,14 @@ async def analyze_skill_gap(resume_text: str, job_description: str) -> dict:
     prompt = f"""
     Analyze the following Resume and Job Description.
     Identify technical and soft skills that are required by the JD but missing from the Resume.
-    Do NOT generate URLs or resources. Just identify the skills and their importance.
+    
+    For EACH missing skill, you MUST suggest 2-3 of the BEST free resources (courses, documentation, tutorials).
+    
+    CRITICAL INSTRUCTIONS TO PREVENT 404 ERRORS:
+    1. Do NOT hallucinate or guess URLs for specific blog posts or articles (they often 404).
+    2. Prefer official documentation root URLs (e.g., https://fastapi.tiangolo.com/ or https://docs.docker.com/).
+    3. If recommending a YouTube tutorial, use a YouTube search link if you aren't 100% sure of the exact Video ID (e.g., https://www.youtube.com/results?search_query=FastAPI+Crash+Course).
+    4. Prefer platform root domains for courses (e.g., https://www.coursera.org/ or https://www.freecodecamp.org/) if you don't know the exact valid course slug.
     
     Our internal ML model has already predicted the following exact keyword matches:
     - ML Predicted Matching Skills: {ml_matching}
@@ -87,24 +59,11 @@ async def analyze_skill_gap(resume_text: str, job_description: str) -> dict:
     {job_description}
     """
     
-    response = await generate_completion(prompt, RawSkillGapAnalysis)
+    response = await generate_completion(prompt, SkillGapAnalysis)
     raw_data = response["data"]
-    
-    # Hydrate with reliable programmatic search URLs
-    hydrated_missing_skills = []
-    
-    for missing_skill in raw_data.get("missing_skills", []):
-        skill_name = missing_skill.get("skill", "")
-        resources = generate_reliable_resources(skill_name)
-        
-        hydrated_missing_skills.append({
-            "skill": skill_name,
-            "importance": missing_skill.get("importance", "Medium"),
-            "resources": resources
-        })
         
     return {
-        "missing_skills": hydrated_missing_skills,
+        "missing_skills": raw_data.get("missing_skills", []),
         "matching_skills": raw_data.get("matching_skills", []),
         "llm_provider": response["provider"]
     }
