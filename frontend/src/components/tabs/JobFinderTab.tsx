@@ -1,38 +1,23 @@
 "use client";
 
 import React, { useState } from "react";
+import { AlertCircle, Briefcase, Building, ExternalLink, Play, Search } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
 import { useJob } from "@/context/JobContext";
-import { api } from "@/lib/api";
-import { Search, Play, AlertCircle, Briefcase, Building, ExternalLink } from "lucide-react";
+import { extractApiErrorMessage } from "@/lib/ApiClient";
+import { hiringService } from "@/lib/services/HiringService";
+import { JobFinderResult } from "@/lib/types";
 import { AIMarkdownText } from "../AIMarkdownText";
 
-interface JobPortalLink {
-  portal_name: string;
-  url: string;
-  message: string;
-}
-
-interface TargetRole {
-  title: string;
-  search_keywords: string;
-  match_reasoning: string;
-  links: JobPortalLink[];
-}
-
-interface JobFinderResult {
-  market_insights: string;
-  target_roles: TargetRole[];
-}
-
 export function JobFinderTab() {
+  const { user } = useAuth();
   const { uploadedFiles } = useJob();
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [results, setResults] = useState<JobFinderResult | null>(null);
   const [error, setError] = useState<string | null>(null);
-  
-  // Filters
+
   const [location, setLocation] = useState("Remote");
-  const [experienceLevel, setExperienceLevel] = useState("Mid-Level");
+  const [experienceLevel, setExperienceLevel] = useState(user?.experience_level || "Mid-Level");
 
   const canRun = uploadedFiles.length > 0;
 
@@ -44,25 +29,10 @@ export function JobFinderTab() {
     setResults(null);
 
     try {
-      const formData = new FormData();
-      uploadedFiles.forEach((file) => {
-        formData.append("files", file);
-      });
-      formData.append("location", location);
-      formData.append("experience_level", experienceLevel);
-      
-      const token = localStorage.getItem("access_token");
-      const response = await api.post("/jobs", formData, {
-        headers: { 
-          "Content-Type": "multipart/form-data",
-          ...(token ? { Authorization: `Bearer ${token}` } : {})
-        },
-      });
-
-      setResults(response.data);
-    } catch (err: any) {
-      console.error("Failed to find jobs:", err);
-      setError(err.response?.data?.detail || "Failed to find jobs.");
+      const data = await hiringService.findJobs(uploadedFiles, location, experienceLevel);
+      setResults(data);
+    } catch (err: unknown) {
+      setError(extractApiErrorMessage(err, "Failed to find jobs."));
     } finally {
       setIsAnalyzing(false);
     }
@@ -76,10 +46,12 @@ export function JobFinderTab() {
         <p className="text-[#F5EFE6]/50 max-w-md mb-6">
           Discover real job openings and market insights that match your skills and experience level.
         </p>
-        
-        <div className="bg-[#5C141F]/50 p-6 rounded-xl border border-[#D9A646]/30/50 mb-6 w-full max-w-md text-left">
-          <h3 className="text-sm font-semibold text-[#F5EFE6]/90 uppercase tracking-wider mb-4">Search Filters</h3>
-          
+
+        <div className="bg-[#5C141F]/50 p-6 rounded-xl border border-[#D9A646]/30 mb-6 w-full max-w-md text-left">
+          <h3 className="text-sm font-semibold text-[#F5EFE6]/90 uppercase tracking-wider mb-4">
+            Search Filters
+          </h3>
+
           <div className="space-y-4">
             <div>
               <label className="block text-sm text-[#F5EFE6]/70 mb-1">Target Location</label>
@@ -109,12 +81,13 @@ export function JobFinderTab() {
         </div>
 
         <button
+          type="button"
           onClick={handleRunAnalysis}
           disabled={!canRun}
           className={`flex items-center gap-2 px-6 py-3 rounded-xl font-medium transition-all ${
             !canRun
               ? "bg-[#5C141F] text-[#F5EFE6]/50 cursor-not-allowed"
-              : "bg-gradient-to-r from-[#D9A646] to-[#F6D88A] hover:bg-[#D9A646] text-[#3A0A11] shadow-lg shadow-[#D9A646]/20"
+              : "bg-gradient-to-r from-[#D9A646] to-[#F6D88A] hover:bg-[#D9A646] text-[#3A0A11] shadow-lg shadow-[#D9A646]/20 cursor-pointer"
           }`}
         >
           <Play className="w-5 h-5" />
@@ -144,8 +117,9 @@ export function JobFinderTab() {
       <div className="flex justify-between items-center mb-6">
         <h2 className="text-xl font-bold">Market Intelligence</h2>
         <button
+          type="button"
           onClick={() => setResults(null)}
-          className="text-sm px-4 py-2 bg-[#5C141F] hover:bg-[#120807] text-[#F5EFE6]/90 rounded-lg transition-colors"
+          className="text-sm px-4 py-2 bg-[#5C141F] hover:bg-[#120807] text-[#F5EFE6]/90 rounded-lg transition-colors cursor-pointer"
         >
           Change Filters
         </button>
@@ -160,7 +134,7 @@ export function JobFinderTab() {
 
       {results && (
         <div className="space-y-8 pb-8">
-          <div className="p-5 bg-[#5C141F]/40 border border-[#D9A646]/30/50 rounded-xl">
+          <div className="p-5 bg-[#5C141F]/40 border border-[#D9A646]/30 rounded-xl">
             <h3 className="text-lg font-medium text-[#F5EFE6]/90 mb-4 flex items-center gap-2">
               <Search className="w-5 h-5 text-emerald-400" />
               Market Insights
@@ -171,36 +145,48 @@ export function JobFinderTab() {
           <div>
             <h3 className="text-lg font-medium text-[#F5EFE6]/90 mb-4 flex items-center gap-2">
               <Briefcase className="w-5 h-5 text-cyan-400" />
-              Target Roles & Live Searches
+              Target Roles &amp; Live Searches
             </h3>
             <div className="grid gap-6">
               {results.target_roles.map((role, idx) => (
-                <div key={idx} className="p-5 bg-[#5C141F]/40 border border-[#D9A646]/30/50 rounded-xl hover:border-[#D9A646]/50/50 transition-colors">
+                <div
+                  key={idx}
+                  className="p-5 bg-[#5C141F]/40 border border-[#D9A646]/30 rounded-xl hover:border-[#D9A646]/50 transition-colors"
+                >
                   <h4 className="text-lg font-bold text-[#F5EFE6] mb-3">{role.title}</h4>
-                  
+
                   <div className="mb-4">
-                    <h5 className="text-xs font-semibold text-[#F5EFE6]/50 uppercase tracking-wider mb-2">Why this fits you</h5>
+                    <h5 className="text-xs font-semibold text-[#F5EFE6]/50 uppercase tracking-wider mb-2">
+                      Why this fits you
+                    </h5>
                     <AIMarkdownText content={role.match_reasoning} className="text-sm" />
                   </div>
-                  
+
                   <div className="mb-4">
-                    <h5 className="text-xs font-semibold text-[#F5EFE6]/50 uppercase tracking-wider mb-2">Search Keywords Used</h5>
+                    <h5 className="text-xs font-semibold text-[#F5EFE6]/50 uppercase tracking-wider mb-2">
+                      Search Keywords Used
+                    </h5>
                     <span className="px-2 py-1 bg-[#3A0A11] border border-[#D9A646]/30 rounded text-xs text-[#F5EFE6]/70">
                       {role.search_keywords}
                     </span>
                   </div>
 
                   <div className="space-y-3 mt-6">
-                    <h5 className="text-xs font-semibold text-[#F5EFE6]/50 uppercase tracking-wider">Live Job Boards</h5>
+                    <h5 className="text-xs font-semibold text-[#F5EFE6]/50 uppercase tracking-wider">
+                      Live Job Boards
+                    </h5>
                     {role.links.map((link, linkIdx) => (
-                      <div key={linkIdx} className="p-4 bg-[#3A0A11]/50 border border-[#D9A646]/30/50 rounded-lg">
+                      <div
+                        key={linkIdx}
+                        className="p-4 bg-[#3A0A11]/50 border border-[#D9A646]/30 rounded-lg"
+                      >
                         <div className="flex justify-between items-center mb-2">
                           <span className="font-medium text-[#F5EFE6]/90 flex items-center gap-2">
                             <Building className="w-4 h-4 text-[#D9A646]" /> {link.portal_name}
                           </span>
-                          <a 
-                            href={link.url} 
-                            target="_blank" 
+                          <a
+                            href={link.url}
+                            target="_blank"
                             rel="noopener noreferrer"
                             className="flex items-center gap-1 text-sm text-[#D9A646] hover:text-[#F6D88A] transition-colors"
                           >

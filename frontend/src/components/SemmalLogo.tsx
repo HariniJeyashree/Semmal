@@ -1,5 +1,5 @@
-import React from 'react';
-import Image from 'next/image';
+import React from "react";
+import Image from "next/image";
 
 interface SemmalLogoProps {
   className?: string;
@@ -11,13 +11,13 @@ export default function SemmalLogo({ className = "", width = 64, height = 64 }: 
   return (
     <div className={`flex items-center justify-center ${className}`}>
       <Image
-        src={`/Semmal_Icon_Final.png?v=${Date.now()}`}
+        src="/Semmal_Icon_Final.png"
         alt="Semmal Icon"
         width={width}
         height={height}
         className="object-contain"
-        style={{ width: width, height: height }}
-        unoptimized={true}
+        style={{ width, height }}
+        unoptimized
         priority
       />
     </div>

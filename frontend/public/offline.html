@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#5C141F" />
+    <title>Semmal — Offline</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: radial-gradient(circle at top, #3a0a11 0%, #0d0604 65%);
+        color: #f5efe6;
+        font-family: system-ui, -apple-system, sans-serif;
+        padding: 24px;
+      }
+      .card {
+        max-width: 440px;
+        width: 100%;
+        background: rgba(58, 10, 17, 0.72);
+        border: 1px solid rgba(217, 166, 70, 0.35);
+        border-radius: 20px;
+        padding: 32px;
+        text-align: center;
+        box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+      }
+      h1 {
+        color: #d9a646;
+        font-family: Georgia, serif;
+        margin: 12px 0 8px;
+        font-size: 1.75rem;
+      }
+      p {
+        color: rgba(245, 239, 230, 0.78);
+        line-height: 1.6;
+        margin-bottom: 24px;
+      }
+      button {
+        background: linear-gradient(90deg, #d9a646, #f6d88a);
+        color: #3a0a11;
+        border: none;
+        padding: 12px 24px;
+        border-radius: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        font-size: 0.95rem;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <img src="/icons/icon-192.png" alt="Semmal" width="72" height="72" />
+      <h1>You&apos;re Offline</h1>
+      <p>
+        Semmal needs an internet connection to run AI agents and sync your hiring sessions.
+        Reconnect and retry when ready.
+      </p>
+      <button onclick="window.location.reload()">Retry Connection</button>
+    </div>
+  </body>
+</html>

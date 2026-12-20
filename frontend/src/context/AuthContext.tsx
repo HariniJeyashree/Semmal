@@ -1,26 +1,25 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { api } from "@/lib/api";
-
-interface User {
-  id: string;
-  email: string;
-}
+import { tokenStorage } from "@/lib/ApiClient";
+import { authService } from "@/lib/services/AuthService";
+import { User } from "@/lib/types";
 
 interface AuthContextType {
   user: User | null;
   loading: boolean;
   login: (token: string, user: User) => void;
-  logout: () => void;
+  updateUser: (user: User) => void;
+  logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({
   user: null,
   loading: true,
   login: () => {},
-  logout: () => {},
+  updateUser: () => {},
+  logout: async () => {},
 });
 
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
@@ -29,45 +28,55 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const router = useRouter();
 
   useEffect(() => {
+    let active = true;
     const initAuth = async () => {
-      const token = localStorage.getItem("access_token");
+      const token = tokenStorage.getAccessToken();
       if (token) {
         try {
-          // Verify token and fetch user
-          const response = await api.get("/auth/me", {
-            headers: { Authorization: `Bearer ${token}` },
-          });
-          setUser(response.data);
-        } catch (error) {
-          console.error("Token invalid or expired", error);
-          localStorage.removeItem("access_token");
-          // Optionally try to refresh token here
+          const me = await authService.getMe(token);
+          if (active) setUser(me);
+        } catch {
+          tokenStorage.clearAccessToken();
         }
       }
-      setLoading(false);
+      if (active) setLoading(false);
     };
     initAuth();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const login = (token: string, user: User) => {
-    localStorage.setItem("access_token", token);
-    setUser(user);
-    router.push("/");
-  };
+  const login = useCallback(
+    (token: string, nextUser: User) => {
+      tokenStorage.setAccessToken(token);
+      setUser(nextUser);
+      if (nextUser.onboarding_completed) {
+        router.push("/workspace/");
+      } else {
+        router.push("/onboarding/");
+      }
+    },
+    [router]
+  );
 
-  const logout = async () => {
+  const updateUser = useCallback((nextUser: User) => {
+    setUser(nextUser);
+  }, []);
+
+  const logout = useCallback(async () => {
     try {
-      await api.post("/auth/logout");
-    } catch (err) {
-      console.error("Logout failed", err);
+      await authService.logout();
+    } catch {
+      // Clear local session even if logout cookie call fails offline
     }
-    localStorage.removeItem("access_token");
+    tokenStorage.clearAccessToken();
     setUser(null);
-    router.push("/login");
-  };
+    router.push("/login/");
+  }, [router]);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, updateUser, logout }}>
       {children}
     </AuthContext.Provider>
   );

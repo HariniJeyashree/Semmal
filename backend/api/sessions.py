@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session, select
 from typing import List
 from models.schema import JobSession, RankingResult, User
+from agents.semantic_ranker import delete_session_collection
 from core.db import get_session
 from core.dependencies import get_current_user
 
@@ -56,5 +57,6 @@ async def delete_session(
         
     db.delete(job_session)
     db.commit()
+    delete_session_collection(session_id)
     
     return {"message": "Session deleted successfully"}

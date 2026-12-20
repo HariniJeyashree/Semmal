@@ -1,19 +1,32 @@
+"""Interview Evaluator Agent: scores and critiques candidate interview responses."""
+
 import logging
+from typing import Any, Dict
 from pydantic import BaseModel, Field
+
+from agents.base import BaseAgent
 from core.llm_client import generate_completion
 
 logger = logging.getLogger(__name__)
 
-class InterviewEvaluation(BaseModel):
-    score: int = Field(description="Score out of 10 based on how well the candidate answered the question.", ge=1, le=10)
-    ai_feedback: str = Field(description="Constructive feedback on the answer, highlighting strengths and areas for improvement.")
 
-async def evaluate_answer(job_description: str, question_text: str, user_answer_text: str) -> InterviewEvaluation:
-    """
-    Evaluates a user's answer to an interview question against the job description.
-    Uses the unified LLM client for Gemini -> Groq fallback.
-    """
-    prompt = f"""
+class InterviewEvaluation(BaseModel):
+    score: int = Field(
+        description="Score out of 10 based on how well the candidate answered the question.",
+        ge=1,
+        le=10,
+    )
+    ai_feedback: str = Field(
+        description="Constructive feedback on the answer, highlighting strengths and areas for improvement."
+    )
+
+
+class InterviewEvaluatorAgent(BaseAgent):
+    name = "interview_evaluator"
+    schema_cls = InterviewEvaluation
+
+    def build_prompt(self, job_description: str, question_text: str, user_answer_text: str) -> str:
+        return f"""
     You are an expert Technical Interviewer.
     A candidate has provided an answer to an interview question.
     Please evaluate their answer based on the context of the job description.
@@ -29,14 +42,30 @@ async def evaluate_answer(job_description: str, question_text: str, user_answer_
     
     Evaluate the candidate's answer and provide a score out of 10, along with constructive feedback.
     """
-    
-    try:
-        response = await generate_completion(prompt, InterviewEvaluation)
-        parsed_data = response["data"]
+
+    def post_process(
+        self,
+        parsed_data: Dict[str, Any],
+        provider: str,
+        *args: Any,
+        **kwargs: Any,
+    ) -> InterviewEvaluation:
         return InterviewEvaluation(**parsed_data)
-    except Exception as e:
-        logger.error(f"Error evaluating answer: {e}")
-        return InterviewEvaluation(
-            score=1,
-            ai_feedback="Failed to generate feedback due to an API error."
-        )
+
+    async def run(self, job_description: str, question_text: str, user_answer_text: str) -> InterviewEvaluation:
+        try:
+            return await super().run(job_description, question_text, user_answer_text)
+        except Exception as exc:
+            logger.error("Error evaluating answer: %s", exc)
+            return InterviewEvaluation(
+                score=1,
+                ai_feedback="Failed to generate feedback due to an API error.",
+            )
+
+
+default_interview_evaluator = InterviewEvaluatorAgent(completion_fn=lambda p, s: generate_completion(p, s))
+
+
+async def evaluate_answer(job_description: str, question_text: str, user_answer_text: str) -> InterviewEvaluation:
+    """Backward-compatible entrypoint for InterviewEvaluatorAgent."""
+    return await default_interview_evaluator.run(job_description, question_text, user_answer_text)

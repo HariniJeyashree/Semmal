@@ -1,351 +1,427 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { ErrorBoundary } from "@/components/ErrorBoundary";
-import { JobDescriptionPanel } from "@/components/JobDescriptionPanel";
-import { FileUploadZone } from "@/components/FileUploadZone";
-import { AgentViewerPanel } from "@/components/AgentViewerPanel";
-import { Play, AlertCircle, X, LogOut, CheckCircle, BarChart, BookOpen, Users, FileText, Search, Settings } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useAuth } from "@/context/AuthContext";
-import { useJob } from "@/context/JobContext";
-import { SkillGapTab } from "@/components/tabs/SkillGapTab";
-import { OptimizerTab } from "@/components/tabs/OptimizerTab";
-import { JobFinderTab } from "@/components/tabs/JobFinderTab";
-import { InterviewTab } from "@/components/tabs/InterviewTab";
-import HistorySidebar from "@/components/HistorySidebar";
-import ProfileSettingsModal from "@/components/ProfileSettingsModal";
-import { Menu } from "lucide-react";
+import React from "react";
+import Link from "next/link";
+import { motion } from "framer-motion";
+import {
+  ArrowRight,
+  BarChart3,
+  BookOpen,
+  CheckCircle2,
+  FileText,
+  Lock,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Users,
+} from "lucide-react";
 import SemmalLogo from "@/components/SemmalLogo";
-import { motion, AnimatePresence } from "framer-motion";
-import { api } from "@/lib/api";
+import { InstallAppButton } from "@/components/ui/InstallAppButton";
+import { FaqAccordion, FaqItem } from "@/components/ui/FaqAccordion";
+import { useAuth } from "@/context/AuthContext";
 
-export default function Dashboard() {
-  const { jobDescription, setJobDescription, uploadedFiles, setUploadedFiles } = useJob();
-  const [activeTab, setActiveTab] = useState("ranking");
-  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
-  const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
-  const [historyRefreshTrigger, setHistoryRefreshTrigger] = useState(0);
-  
-  // Tab-specific states
-  const [isOrchestrating, setIsOrchestrating] = useState(false);
-  const [rankingResults, setRankingResults] = useState<any[] | null>(null);
-  
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isBackendHealthy, setIsBackendHealthy] = useState<boolean | null>(null);
+const CAPABILITIES = [
+  {
+    icon: BarChart3,
+    title: "Semantic Ranking & Bias Audit",
+    description:
+      "Evaluate single or batch resumes against any job description using session-isolated ChromaDB retrieval, with an independent Ethics Agent auditing every score for fairness.",
+  },
+  {
+    icon: BookOpen,
+    title: "Skill-Gap Intelligence",
+    description:
+      "Combines an ESCO 13,896-skill ML taxonomy with LLM reasoning to spotlight missing competencies and curated, verified free learning resources.",
+  },
+  {
+    icon: FileText,
+    title: "ATS-Safe One-Page Optimizer",
+    description:
+      "Rewrites and tailors your resume into a crisp, linear single-page A4 format with zero placeholders and instant downloadable PDF export.",
+  },
+  {
+    icon: Search,
+    title: "Targeted Job Discovery",
+    description:
+      "Analyzes your experience profile and generates tailored role titles, search keywords, and live search links for LinkedIn and Indeed.",
+  },
+  {
+    icon: Users,
+    title: "Interactive AI Interview Coach",
+    description:
+      "Generates role-specific technical and behavioral questions from your evaluation, scores your answers out of 10, and delivers actionable feedback.",
+  },
+  {
+    icon: ShieldCheck,
+    title: "Isolated Sessions & Resilience",
+    description:
+      "Every hiring session gets an isolated vector namespace and persistent history, backed by automatic Gemini-to-Groq failover and rate-limit protection.",
+  },
+];
 
-  const canRunAnalysis = jobDescription.trim().length > 0 && uploadedFiles.length > 0;
+const PIPELINE_STEPS = [
+  {
+    step: "01",
+    title: "Set Your Goal & Upload PDFs",
+    description:
+      "Complete quick onboarding, paste your target job description, and upload one or more candidate PDF resumes.",
+  },
+  {
+    step: "02",
+    title: "Multi-Agent Evaluation",
+    description:
+      "Specialized agents extract JD requirements, retrieve relevant resume evidence, rank alignment, and audit for bias.",
+  },
+  {
+    step: "03",
+    title: "Optimize, Practice & Export",
+    description:
+      "Close skill gaps, export an ATS-ready A4 PDF resume, and rehearse custom interview questions with instant scoring.",
+  },
+];
 
+const FAQS: FaqItem[] = [
+  {
+    question: "What is Semmal and who is it built for?",
+    answer:
+      "Semmal (செம்மல்) is a multi-agent career preparation and hiring copilot. Job seekers use it to spot skill gaps, rewrite resumes into ATS-safe A4 PDFs, and practice interviews, while recruiters use it to rank multiple candidate resumes fairly with automated bias auditing.",
+  },
+  {
+    question: "How do I download Semmal as an app on my device?",
+    answer:
+      "Semmal is a Progressive Web App (PWA). Click any 'Download App' or 'Install App' button on this page, or use your browser's install prompt (Address bar install icon in Chrome/Edge, or Share → Add to Home Screen on iOS Safari) to run Semmal in its own standalone app window.",
+  },
+  {
+    question: "How is my resume data kept private across sessions?",
+    answer:
+      "Each analysis session creates a dedicated, session-scoped vector collection in ChromaDB and stores results under your authenticated account in SQL storage. Deleting a session removes both the database records and the corresponding vector collection.",
+  },
+  {
+    question: "What file formats and sizes are supported?",
+    answer:
+      "Semmal supports standard text-based PDF resumes up to 10 MB per file. You can upload a single resume for personal career coaching or multiple PDFs simultaneously for side-by-side candidate ranking.",
+  },
+  {
+    question: "What happens if an AI provider hits a rate limit?",
+    answer:
+      "Semmal uses a resilient multi-provider LLM client with exponential backoff retries on transient rate limits (HTTP 429/5xx) and automatic fallback from Gemini to Groq so your workflow completes reliably.",
+  },
+];
+
+export default function HeroLandingPage() {
   const { user, loading, logout } = useAuth();
-  const router = useRouter();
-
-  useEffect(() => {
-    if (!loading && !user) {
-      router.push("/login");
-    }
-  }, [user, loading, router]);
-
-  useEffect(() => {
-    const checkHealth = async () => {
-      try {
-        const host = typeof window !== "undefined" ? window.location.origin : "http://localhost:8000";
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || host + "/api/v1";
-        const baseUrl = apiUrl.replace(/\/api\/v1(\/analyze)?\/?$/, "");
-        const res = await fetch(`${baseUrl}/health`);
-        setIsBackendHealthy(res.ok);
-      } catch (err) {
-        setIsBackendHealthy(false);
-      }
-    };
-    checkHealth();
-  }, []);
-
-  const handleSessionSelect = async (sessionId: string) => {
-    setCurrentSessionId(sessionId);
-    if (!sessionId) {
-      setJobDescription("");
-      setUploadedFiles([]);
-      setRankingResults(null);
-      setActiveTab("ranking");
-      setIsDrawerOpen(false); // Close drawer
-      return;
-    }
-
-    try {
-      setIsOrchestrating(true);
-      const response = await api.get(`/sessions/${sessionId}`);
-      const data = response.data;
-      setJobDescription(data.session.job_description);
-      setRankingResults(data.results);
-      // Note: We can't easily populate files from just text in this demo, so we'll leave files as is or empty.
-      setIsDrawerOpen(false); // Close drawer on mobile
-    } catch (error: any) {
-      console.error(error);
-      setErrorMessage("Failed to load session.");
-    } finally {
-      setIsOrchestrating(false);
-    }
-  };
-
-  const handleRunRanking = async () => {
-    if (!canRunAnalysis) return;
-
-    setIsOrchestrating(true);
-    setErrorMessage(null);
-    setRankingResults(null);
-
-    try {
-      const formData = new FormData();
-      formData.append("job_description", jobDescription);
-      
-      uploadedFiles.forEach((file) => {
-        formData.append("files", file);
-      });
-      
-      const response = await api.post("/analyze", formData);
-      const data = response.data;
-      setRankingResults(data);
-      // Auto-set the current session ID based on the result
-      if (data && data.length > 0) {
-        setCurrentSessionId(data[0].session_id);
-        setHistoryRefreshTrigger(prev => prev + 1);
-      }
-    } catch (error: any) {
-      console.error("Failed to fetch from backend:", error);
-      setErrorMessage(error.response?.data?.detail || error.message || "An unexpected error occurred while connecting to the backend.");
-    } finally {
-      setIsOrchestrating(false);
-    }
-  };
-
-  const tabs = [
-    { id: "ranking", label: "Ranking & Bias", icon: BarChart },
-    { id: "skills", label: "Skill Gap", icon: BookOpen },
-    { id: "optimizer", label: "Optimizer", icon: FileText },
-    { id: "jobs", label: "Job Finder", icon: Search },
-    { id: "interview", label: "Interview", icon: Users },
-  ];
-
-  if (loading || !user) {
-    return <div className="min-h-screen bg-transparent flex items-center justify-center"><div className="text-[#F5EFE6]/70">Loading...</div></div>;
-  }
 
   return (
-    <div className="min-h-screen bg-transparent text-[#F5EFE6] selection:bg-[#D9A646]/30 flex overflow-hidden">
-      {/* Sliding History Drawer */}
-      <div
-        className={`fixed inset-y-0 left-0 z-50 transform transition-transform duration-300 ease-in-out ${
-          isDrawerOpen ? "translate-x-0" : "-translate-x-full"
-        }`}
-      >
-        <HistorySidebar
-          onSelectSession={handleSessionSelect}
-          currentSessionId={currentSessionId}
-          onClose={() => setIsDrawerOpen(false)}
-          refreshTrigger={historyRefreshTrigger}
-        />
-      </div>
-      
-      {/* Overlay */}
-      {isDrawerOpen && (
-        <div
-          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
-          onClick={() => setIsDrawerOpen(false)}
-        />
-      )}
-
-      <main className="flex-1 max-w-7xl mx-auto p-4 md:p-8 overflow-y-auto">
-        {/* Header */}
-        <div className="mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <button
-              onClick={() => setIsDrawerOpen(!isDrawerOpen)}
-              className="p-2 text-[#F5EFE6]/70 hover:text-[#F5EFE6] hover:bg-[#5C141F] rounded-lg transition-colors"
-            >
-              <Menu className="w-6 h-6" />
-            </button>
-            <div className="flex items-center gap-3">
-              <SemmalLogo width={64} height={64} />
-              <div>
-                <h1 className="text-3xl font-bold tracking-tight text-[#D9A646] font-serif">
-                  Semmal
-                </h1>
-                <p className="text-[#F5EFE6]/70 mt-1 italic text-sm">Know Your Worth. Find Your Way.</p>
-              </div>
+    <div className="min-h-screen text-[#F5EFE6] selection:bg-[#D9A646]/30 flex flex-col">
+      {/* Top Navigation */}
+      <header className="sticky top-0 z-40 border-b border-[#D9A646]/15 bg-[#0D0604]/85 backdrop-blur-md">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-18 py-3 flex items-center justify-between gap-4">
+          <Link href="/" className="flex items-center gap-3 group">
+            <SemmalLogo width={44} height={44} />
+            <div>
+              <span className="text-xl font-bold font-serif tracking-tight text-[#D9A646] block leading-none">
+                Semmal
+              </span>
+              <span className="text-[11px] text-[#F5EFE6]/60 italic">Know Your Worth. Find Your Way.</span>
             </div>
-          </div>
-          <div className="flex items-center gap-4">
-            <button
-              onClick={() => setIsProfileModalOpen(true)}
-              className="flex items-center gap-2 px-4 py-2 text-sm text-[#F5EFE6]/70 hover:text-[#F5EFE6] hover:bg-[#5C141F] rounded-lg transition-colors"
-            >
-              <Settings className="w-4 h-4" />
-              Settings
-            </button>
-            <button
-              onClick={logout}
-              className="flex items-center gap-2 px-4 py-2 text-sm text-[#F5EFE6]/70 hover:text-[#F5EFE6] hover:bg-[#5C141F] rounded-lg transition-colors"
-            >
-              <LogOut className="w-4 h-4" />
-              Sign Out
-            </button>
+          </Link>
+
+          <nav className="hidden md:flex items-center gap-7 text-sm text-[#F5EFE6]/80">
+            <a href="#features" className="hover:text-[#D9A646] transition-colors">
+              Capabilities
+            </a>
+            <a href="#how-it-works" className="hover:text-[#D9A646] transition-colors">
+              How It Works
+            </a>
+            <a href="#faqs" className="hover:text-[#D9A646] transition-colors">
+              FAQs
+            </a>
+          </nav>
+
+          <div className="flex items-center gap-2.5">
+            <InstallAppButton variant="compact" label="Download App" className="hidden sm:inline-flex" />
+            {!loading && user ? (
+              <>
+                <Link
+                  href={user.onboarding_completed ? "/workspace/" : "/onboarding/"}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#D9A646] to-[#F6D88A] text-[#3A0A11] text-sm font-semibold shadow-lg shadow-[#D9A646]/20 hover:brightness-105 transition-all"
+                >
+                  Open Workspace
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+                <button
+                  type="button"
+                  onClick={logout}
+                  className="hidden sm:inline-flex px-3 py-2.5 rounded-xl text-sm text-[#F5EFE6]/70 hover:text-[#F5EFE6] hover:bg-[#5C141F]/60 transition-colors cursor-pointer"
+                >
+                  Sign Out
+                </button>
+              </>
+            ) : (
+              <>
+                <Link
+                  href="/login/"
+                  className="px-4 py-2.5 rounded-xl text-sm font-medium text-[#F5EFE6]/85 hover:text-[#F5EFE6] hover:bg-[#5C141F]/60 transition-colors"
+                >
+                  Sign In
+                </Link>
+                <Link
+                  href="/register/"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#D9A646] to-[#F6D88A] text-[#3A0A11] text-sm font-semibold shadow-lg shadow-[#D9A646]/20 hover:brightness-105 transition-all"
+                >
+                  Get Started
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              </>
+            )}
           </div>
         </div>
+      </header>
 
-        {/* Error States */}
-        {errorMessage && (
-          <div className="mb-6 flex items-start justify-between bg-rose-950/40 border border-rose-900/50 p-4 rounded-xl shadow-lg">
-            <div className="flex items-start gap-3">
-              <AlertCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
-              <div>
-                <h3 className="text-sm font-medium text-rose-300">Action Failed</h3>
-                <p className="text-sm text-rose-400/80 mt-1">{errorMessage}</p>
-              </div>
-            </div>
-            <button
-              onClick={() => setErrorMessage(null)}
-              className="text-rose-400/50 hover:text-rose-300 transition-colors"
+      {/* Hero Section */}
+      <main className="flex-1">
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-14 pb-20 lg:pt-20 lg:pb-24">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+            <motion.div
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45 }}
+              className="lg:col-span-7 space-y-6"
             >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-        )}
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#5C141F]/70 border border-[#D9A646]/35 text-xs font-medium text-[#F6D88A]">
+                <Sparkles className="w-3.5 h-3.5 text-[#D9A646]" />
+                Multi-Agent AI Career &amp; Hiring Copilot
+              </div>
 
-        {isBackendHealthy === false && (
-          <div className="mb-6 flex items-start gap-3 bg-amber-950/40 border border-amber-900/50 p-4 rounded-xl shadow-lg">
-            <AlertCircle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-            <div>
-              <h3 className="text-sm font-medium text-amber-300">Backend Unreachable</h3>
-              <p className="text-sm text-amber-400/80 mt-1">Please ensure the FastAPI backend is running on port 8000.</p>
-            </div>
-          </div>
-        )}
+              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold font-serif leading-[1.1] tracking-tight">
+                Know Your Worth.{" "}
+                <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#D9A646] to-[#F6D88A]">
+                  Find Your Way.
+                </span>
+              </h1>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Left Column: Context (Inputs) */}
-          <div className="lg:col-span-4 space-y-6">
-            <ErrorBoundary fallbackMessage="Job Description Panel crashed.">
-              <JobDescriptionPanel
-                value={jobDescription}
-                onChange={setJobDescription}
-                disabled={isOrchestrating}
-              />
-            </ErrorBoundary>
+              <p className="text-base sm:text-lg text-[#F5EFE6]/80 max-w-2xl leading-relaxed">
+                <strong className="text-[#F6D88A]">Semmal (செம்மல்)</strong> unites specialized AI agents to
+                benchmark resumes against real job descriptions, audit rankings for hidden bias, close your
+                skill gaps, rewrite ATS-ready A4 PDFs, and coach you through tailored interviews.
+              </p>
 
-            <ErrorBoundary fallbackMessage="File Upload Zone crashed.">
-              <FileUploadZone
-                files={uploadedFiles}
-                onFilesChange={setUploadedFiles}
-                disabled={isOrchestrating}
-              />
-            </ErrorBoundary>
-          </div>
+              <div className="flex flex-wrap items-center gap-3.5 pt-2">
+                <Link
+                  href={user ? (user.onboarding_completed ? "/workspace/" : "/onboarding/") : "/register/"}
+                  className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-gradient-to-r from-[#D9A646] to-[#F6D88A] text-[#3A0A11] font-semibold text-sm sm:text-base shadow-xl shadow-[#D9A646]/25 hover:brightness-105 transition-all"
+                >
+                  {user ? "Launch Workspace" : "Get Started Free"}
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
 
-          {/* Right Column: Tabbed Interface */}
-          <div className="lg:col-span-8 flex flex-col h-full">
-            {/* Animated Tabs Navigation */}
-            <div className="flex overflow-x-auto border-b border-[#D9A646]/20 mb-6 scrollbar-hide">
-              {tabs.map((tab) => {
-                const Icon = tab.icon;
-                const isActive = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`relative flex items-center gap-2 px-6 py-4 text-sm font-medium transition-colors whitespace-nowrap ${
-                      isActive
-                        ? "text-[#D9A646]"
-                        : "text-[#F5EFE6]/70 hover:text-[#F5EFE6] hover:bg-[#5C141F]/30"
-                    }`}
+                {!user && (
+                  <Link
+                    href="/login/"
+                    className="inline-flex items-center gap-2 px-5 py-3.5 rounded-xl bg-[#3A0A11] hover:bg-[#5C141F] border border-[#D9A646]/35 text-sm sm:text-base font-medium transition-colors"
                   >
-                    <Icon className="w-4 h-4 z-10 relative" />
-                    <span className="z-10 relative">{tab.label}</span>
-                    {isActive && (
-                      <motion.div
-                        layoutId="activeTabIndicator"
-                        className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#D9A646]"
-                        transition={{ type: "spring", stiffness: 300, damping: 30 }}
-                      />
-                    )}
-                  </button>
+                    Sign In
+                  </Link>
+                )}
+
+                <InstallAppButton variant="secondary" label="Download App" className="py-3.5 px-5" />
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 pt-6 border-t border-[#D9A646]/15 max-w-xl">
+                <div>
+                  <div className="text-xl font-bold text-[#D9A646] font-serif">5 Agents</div>
+                  <div className="text-xs text-[#F5EFE6]/65">Coordinated Pipeline</div>
+                </div>
+                <div>
+                  <div className="text-xl font-bold text-[#D9A646] font-serif">13,896+</div>
+                  <div className="text-xs text-[#F5EFE6]/65">ESCO Skills Taxonomy</div>
+                </div>
+                <div className="col-span-2 sm:col-span-1">
+                  <div className="text-xl font-bold text-[#D9A646] font-serif">Installable PWA</div>
+                  <div className="text-xs text-[#F5EFE6]/65">Desktop &amp; Mobile App</div>
+                </div>
+              </div>
+            </motion.div>
+
+            {/* Interactive Product Preview Card */}
+            <motion.div
+              initial={{ opacity: 0, scale: 0.97 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.5, delay: 0.1 }}
+              className="lg:col-span-5"
+            >
+              <div className="rounded-3xl bg-gradient-to-br from-[#3A0A11] to-[#120807] border border-[#D9A646]/35 p-6 shadow-2xl relative overflow-hidden">
+                <div className="absolute -top-20 -right-20 w-56 h-56 rounded-full bg-[#D9A646]/10 blur-3xl pointer-events-none" />
+                <div className="flex items-center justify-between border-b border-[#D9A646]/20 pb-4 mb-5">
+                  <div className="flex items-center gap-3">
+                    <SemmalLogo width={38} height={38} />
+                    <div>
+                      <div className="text-sm font-bold text-[#F6D88A]">Semmal Agent Pipeline</div>
+                      <div className="text-xs text-[#F5EFE6]/60">Live Orchestration Blueprint</div>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                    <Lock className="w-3 h-3" />
+                    Session Isolated
+                  </span>
+                </div>
+
+                <div className="space-y-3">
+                  {[
+                    {
+                      agent: "JD Analyzer Agent",
+                      detail: "Extracts hard skills, soft skills & core duties",
+                      badge: "Structured",
+                    },
+                    {
+                      agent: "Semantic Ranker (RAG)",
+                      detail: "Per-session ChromaDB retrieval + 0–100 score",
+                      badge: "Vector Search",
+                    },
+                    {
+                      agent: "Ethics & Bias Auditor",
+                      detail: "Screens reasoning against demographic & elitism bias",
+                      badge: "Fairness Gate",
+                    },
+                    {
+                      agent: "ATS Optimizer & Coach",
+                      detail: "One-page A4 PDF rewrite + 3 custom interview Qs",
+                      badge: "Actionable",
+                    },
+                  ].map((item) => (
+                    <div
+                      key={item.agent}
+                      className="flex items-start justify-between gap-3 rounded-xl bg-[#0D0604]/55 border border-[#D9A646]/20 p-3.5"
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <CheckCircle2 className="w-4 h-4 text-[#D9A646] shrink-0 mt-0.5" />
+                        <div>
+                          <div className="text-sm font-semibold text-[#F5EFE6]">{item.agent}</div>
+                          <div className="text-xs text-[#F5EFE6]/65 mt-0.5">{item.detail}</div>
+                        </div>
+                      </div>
+                      <span className="text-[11px] px-2 py-0.5 rounded-md bg-[#5C141F] text-[#F6D88A] shrink-0">
+                        {item.badge}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        </section>
+
+        {/* Capabilities Grid */}
+        <section id="features" className="border-t border-[#D9A646]/15 bg-[#120807]/60 py-20">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="text-center max-w-2xl mx-auto mb-14">
+              <span className="text-xs uppercase tracking-widest text-[#D9A646] font-semibold">
+                What Semmal Can Do
+              </span>
+              <h2 className="text-3xl sm:text-4xl font-bold font-serif mt-2">
+                Five Workstations. One Unified Copilot.
+              </h2>
+              <p className="text-sm sm:text-base text-[#F5EFE6]/75 mt-3">
+                Built for candidates elevating their applications and hiring teams evaluating talent fairly.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {CAPABILITIES.map((cap) => {
+                const Icon = cap.icon;
+                return (
+                  <div
+                    key={cap.title}
+                    className="rounded-2xl bg-[#3A0A11]/55 border border-[#D9A646]/20 hover:border-[#D9A646]/45 p-6 transition-all shadow-lg"
+                  >
+                    <div className="w-11 h-11 rounded-xl bg-[#D9A646]/15 border border-[#D9A646]/30 flex items-center justify-center mb-4">
+                      <Icon className="w-5 h-5 text-[#D9A646]" />
+                    </div>
+                    <h3 className="text-lg font-bold font-serif text-[#F6D88A] mb-2">{cap.title}</h3>
+                    <p className="text-sm text-[#F5EFE6]/75 leading-relaxed">{cap.description}</p>
+                  </div>
                 );
               })}
             </div>
+          </div>
+        </section>
 
-            {/* Tab Content */}
-            <div className="flex-1 bg-[#3A0A11]/50 border border-[#D9A646]/20 rounded-2xl p-6 shadow-xl relative overflow-hidden">
-              <div className="absolute inset-0 bg-gradient-to-br from-[#D9A646]/5 to-[#F6D88A]/5 pointer-events-none" />
-              
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={activeTab}
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  transition={{ duration: 0.2 }}
-                  className="h-full flex flex-col relative z-10"
+        {/* How It Works */}
+        <section id="how-it-works" className="py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center max-w-2xl mx-auto mb-14">
+            <span className="text-xs uppercase tracking-widest text-[#D9A646] font-semibold">Workflow</span>
+            <h2 className="text-3xl sm:text-4xl font-bold font-serif mt-2">From Resume PDF to Offer-Ready</h2>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {PIPELINE_STEPS.map((item) => (
+              <div
+                key={item.step}
+                className="rounded-2xl bg-[#3A0A11]/45 border border-[#D9A646]/25 p-6 relative"
+              >
+                <div className="text-3xl font-bold font-serif text-[#D9A646]/40 mb-3">{item.step}</div>
+                <h3 className="text-lg font-bold text-[#F5EFE6] mb-2">{item.title}</h3>
+                <p className="text-sm text-[#F5EFE6]/75 leading-relaxed">{item.description}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* FAQs */}
+        <section id="faqs" className="border-t border-[#D9A646]/15 bg-[#120807]/60 py-20">
+          <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="text-center mb-12">
+              <span className="text-xs uppercase tracking-widest text-[#D9A646] font-semibold">FAQs</span>
+              <h2 className="text-3xl sm:text-4xl font-bold font-serif mt-2">Frequently Asked Questions</h2>
+            </div>
+
+            <FaqAccordion items={FAQS} />
+
+            {/* Bottom Download & CTA Banner */}
+            <div className="mt-14 rounded-3xl bg-gradient-to-r from-[#5C141F] to-[#3A0A11] border border-[#D9A646]/40 p-8 text-center shadow-2xl">
+              <h3 className="text-2xl font-bold font-serif text-[#F6D88A] mb-2">
+                Ready to Put Semmal on Your Desktop or Phone?
+              </h3>
+              <p className="text-sm text-[#F5EFE6]/80 max-w-xl mx-auto mb-6">
+                Install Semmal as a standalone web app or jump straight into your workspace in seconds.
+              </p>
+              <div className="flex flex-wrap justify-center gap-3">
+                <InstallAppButton variant="primary" label="Download Semmal App" />
+                <Link
+                  href={user ? "/workspace/" : "/register/"}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0D0604]/60 hover:bg-[#0D0604] border border-[#D9A646]/40 text-sm font-medium text-[#F5EFE6] transition-colors"
                 >
-                  {activeTab === "ranking" && (
-                    <>
-                      <div className="flex justify-between items-center mb-6">
-                        <h2 className="text-xl font-bold font-serif text-[#F5EFE6]">Ranking & Bias Analysis</h2>
-                        <button
-                      onClick={handleRunRanking}
-                      disabled={!canRunAnalysis || isOrchestrating}
-                      className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-medium transition-all ${
-                        !canRunAnalysis
-                          ? "bg-[#5C141F] text-[#F5EFE6]/50 cursor-not-allowed"
-                          : isOrchestrating
-                          ? "bg-[#D9A646]/50 text-[#3A0A11] cursor-wait"
-                          : "bg-gradient-to-r from-[#D9A646] to-[#F6D88A] hover:bg-[#D9A646] text-[#3A0A11] shadow-lg shadow-[#D9A646]/20"
-                      }`}
-                    >
-                      {isOrchestrating ? (
-                        <div className="w-4 h-4 border-2 border-[#3A0A11]/20 border-t-[#3A0A11] rounded-full animate-spin" />
-                      ) : (
-                        <Play className="w-4 h-4" />
-                      )}
-                      {isOrchestrating ? "Analyzing..." : "Run Analysis"}
-                    </button>
-                  </div>
-                  <ErrorBoundary fallbackMessage="Agent Viewer Panel crashed.">
-                    <AgentViewerPanel
-                      isOrchestrating={isOrchestrating}
-                      results={rankingResults}
-                    />
-                  </ErrorBoundary>
-                </>
-              )}
-
-              {activeTab === "skills" && (
-                <SkillGapTab />
-              )}
-
-              {activeTab === "optimizer" && (
-                <OptimizerTab />
-              )}
-
-              {activeTab === "jobs" && (
-                <JobFinderTab />
-              )}
-
-              {activeTab === "interview" && (
-                <InterviewTab 
-                  currentSessionId={currentSessionId} 
-                  rankingResults={rankingResults} 
-                />
-              )}
-                </motion.div>
-              </AnimatePresence>
+                  {user ? "Open Workspace" : "Create Free Account"}
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              </div>
             </div>
           </div>
-        </div>
+        </section>
       </main>
-      
-      {isProfileModalOpen && (
-        <ProfileSettingsModal onClose={() => setIsProfileModalOpen(false)} />
-      )}
+
+      {/* Footer */}
+      <footer className="border-t border-[#D9A646]/15 py-8 bg-[#0D0604]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#F5EFE6]/60">
+          <div className="flex items-center gap-2.5">
+            <SemmalLogo width={28} height={28} />
+            <span>
+              <strong className="text-[#D9A646]">Semmal</strong> &mdash; Know Your Worth. Find Your Way.
+            </span>
+          </div>
+          <div className="flex items-center gap-5">
+            <a href="#features" className="hover:text-[#D9A646]">
+              Capabilities
+            </a>
+            <a href="#faqs" className="hover:text-[#D9A646]">
+              FAQs
+            </a>
+            <Link href="/login/" className="hover:text-[#D9A646]">
+              Sign In
+            </Link>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

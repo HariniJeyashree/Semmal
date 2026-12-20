@@ -1,10 +1,12 @@
-import json
+"""Resume Optimizer Agent: ATS-safe one-page rewrite with self-correction loop."""
+
 import re
-import logging
+from typing import Any, Dict, List
 from pydantic import BaseModel, Field
+
+from agents.base import BaseAgent
 from core.llm_client import generate_completion
 
-logger = logging.getLogger(__name__)
 
 class ValidationCounts(BaseModel):
     original_job_count: int = Field(description="Number of distinct job/experience roles in the original resume")
@@ -14,18 +16,20 @@ class ValidationCounts(BaseModel):
     generated_project_count: int = Field(description="Number of distinct projects in the generated rewritten resume")
     generated_cert_award_count: int = Field(description="Number of distinct certifications, awards, or leadership roles in the generated rewritten resume")
 
+
 class ResumeOptimization(BaseModel):
     overall_feedback: str = Field(description="High-level feedback on how well the resume matches the JD")
     validation: ValidationCounts = Field(description="Counts of items to ensure no content was deleted")
     rewritten_resume: str = Field(description="The completely re-written resume, fully optimized and tailored for the JD in markdown format.")
 
-async def optimize_resume(resume_text: str, job_description: str) -> dict:
-    """
-    Agent: Resume Optimizer
-    Uses unified LLM client to completely rewrite the resume tailored to the JD.
-    Validates output to ensure no placeholders are present and no content was deleted.
-    """
-    base_prompt = f"""
+
+class ResumeOptimizerAgent(BaseAgent):
+    name = "resume_optimizer"
+    schema_cls = ResumeOptimization
+    max_validation_retries = 3
+
+    def build_prompt(self, resume_text: str, job_description: str) -> str:
+        return f"""
     You are an expert Executive Recruiter and Resume Writer.
     Review the candidate's Resume against the provided Job Description.
     Your goal is to COMPLETELY REWRITE the candidate's resume so that it perfectly aligns with the JD.
@@ -50,37 +54,35 @@ async def optimize_resume(resume_text: str, job_description: str) -> dict:
     Job Description:
     {job_description}
     """
-    
-    prompt = base_prompt
-    max_retries = 3
-    
-    for attempt in range(max_retries):
-        response = await generate_completion(prompt, ResumeOptimization)
-        parsed_data = response["data"]
-        
-        errors = []
-        
-        # Validation 1: Check for bracketed placeholders
-        if re.search(r'\[.*?\]', parsed_data["rewritten_resume"]):
-            errors.append("You included bracketed placeholders (e.g. [Link] or [Company]). NEVER DO THIS.")
-            
-        # Validation 2: Content Loss Check
-        v = parsed_data["validation"]
-        if v["generated_cert_award_count"] < v["original_cert_award_count"]:
-            errors.append(f"You deleted {v['original_cert_award_count'] - v['generated_cert_award_count']} certifications/awards/leadership roles. You must keep ALL original certifications, achievements, and leadership qualities.")
-            
-        if errors:
-            if attempt < max_retries - 1:
-                logger.warning(f"Validation failed on attempt {attempt+1}: {errors}. Retrying...")
-                error_msg = " ".join(errors)
-                prompt = base_prompt + f"\n\nCRITICAL ERRORS IN PREVIOUS ATTEMPT:\n{error_msg}\n\nFIX THIS IMMEDIATELY. REMEMBER TO STRICTLY OPTIMIZE FOR ONE PAGE A4 SIZE BUT NEVER DROP CERTIFICATIONS, ACHIEVEMENTS, OR LEADERSHIP ROLES."
-                continue
-            else:
-                logger.warning("Validation failed after retries. Proceeding anyway.")
-                break
-        
-        # If valid, break out of loop
-        break
 
-    parsed_data["llm_provider"] = response["provider"]
-    return parsed_data
+    def validate_output(self, parsed_data: Dict[str, Any], *args: Any, **kwargs: Any) -> List[str]:
+        errors: List[str] = []
+        rewritten = parsed_data.get("rewritten_resume", "")
+        if re.search(r"\[.*?\]", rewritten):
+            errors.append("You included bracketed placeholders (e.g. [Link] or [Company]). NEVER DO THIS.")
+
+        validation = parsed_data.get("validation", {})
+        orig_certs = validation.get("original_cert_award_count", 0)
+        gen_certs = validation.get("generated_cert_award_count", 0)
+        if gen_certs < orig_certs:
+            errors.append(
+                f"You deleted {orig_certs - gen_certs} certifications/awards/leadership roles. "
+                "You must keep ALL original certifications, achievements, and leadership qualities."
+            )
+        return errors
+
+    def build_retry_prompt(self, base_prompt: str, errors: List[str], *args: Any, **kwargs: Any) -> str:
+        error_msg = " ".join(errors)
+        return (
+            f"{base_prompt}\n\nCRITICAL ERRORS IN PREVIOUS ATTEMPT:\n{error_msg}\n\n"
+            "FIX THIS IMMEDIATELY. REMEMBER TO STRICTLY OPTIMIZE FOR ONE PAGE A4 SIZE BUT "
+            "NEVER DROP CERTIFICATIONS, ACHIEVEMENTS, OR LEADERSHIP ROLES."
+        )
+
+
+default_resume_optimizer = ResumeOptimizerAgent(completion_fn=lambda p, s: generate_completion(p, s))
+
+
+async def optimize_resume(resume_text: str, job_description: str) -> dict:
+    """Backward-compatible entrypoint for ResumeOptimizerAgent."""
+    return await default_resume_optimizer.run(resume_text, job_description)

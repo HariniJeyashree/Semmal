@@ -1,18 +1,24 @@
-import json
+"""Skill Gap Analyzer Agent: blends ESCO ML keyword matching with LLM learning recommendations."""
+
+from typing import Any, Dict, List
 from pydantic import BaseModel, Field
-from typing import List
+
+from agents.base import BaseAgent
 from core.llm_client import generate_completion
-import urllib.parse
+from core.ml_resume_scorer import extract_skills
+
 
 class Resource(BaseModel):
     title: str = Field(description="Title of the resource (e.g. course name, docs)")
     url: str = Field(description="URL to the free resource")
     type: str = Field(description="Type of resource (e.g. Course, Video, Documentation)")
 
+
 class SkillGap(BaseModel):
     skill: str = Field(description="The missing skill")
     importance: str = Field(description="Why this skill is important for the role (High, Medium, Low)")
     resources: List[Resource] = Field(description="2-3 specific free learning resources for this skill.")
+
 
 class SkillGapAnalysis(BaseModel):
     missing_skills: List[SkillGap] = Field(description="List of skills required by JD but missing in Resume")
@@ -20,21 +26,17 @@ class SkillGapAnalysis(BaseModel):
     llm_provider: str = Field(default="", description="The LLM provider used")
 
 
-async def analyze_skill_gap(resume_text: str, job_description: str) -> dict:
-    """
-    Agent: Skill Gap Analyzer
-    Uses unified LLM client to diff resume against JD and fetches real verified learning resources.
-    """
-    from core.ml_resume_scorer import extract_skills
-    
-    # Run exact keyword prediction from the ML model
-    resume_skills = extract_skills(resume_text)
-    jd_skills = extract_skills(job_description)
-    
-    ml_matching = list(resume_skills & jd_skills)
-    ml_missing = list(jd_skills - resume_skills)
+class SkillGapAnalyzerAgent(BaseAgent):
+    name = "skill_gap_analyzer"
+    schema_cls = SkillGapAnalysis
 
-    prompt = f"""
+    def build_prompt(self, resume_text: str, job_description: str) -> str:
+        resume_skills = extract_skills(resume_text)
+        jd_skills = extract_skills(job_description)
+        ml_matching = list(resume_skills & jd_skills)
+        ml_missing = list(jd_skills - resume_skills)
+
+        return f"""
     Analyze the following Resume and Job Description.
     Identify technical and soft skills that are required by the JD but missing from the Resume.
     
@@ -58,12 +60,18 @@ async def analyze_skill_gap(resume_text: str, job_description: str) -> dict:
     Job Description:
     {job_description}
     """
-    
-    response = await generate_completion(prompt, SkillGapAnalysis)
-    raw_data = response["data"]
-        
-    return {
-        "missing_skills": raw_data.get("missing_skills", []),
-        "matching_skills": raw_data.get("matching_skills", []),
-        "llm_provider": response["provider"]
-    }
+
+    def post_process(self, parsed_data: Dict[str, Any], provider: str, *args: Any, **kwargs: Any) -> dict:
+        return {
+            "missing_skills": parsed_data.get("missing_skills", []),
+            "matching_skills": parsed_data.get("matching_skills", []),
+            "llm_provider": provider,
+        }
+
+
+default_skill_gap_analyzer = SkillGapAnalyzerAgent(completion_fn=lambda p, s: generate_completion(p, s))
+
+
+async def analyze_skill_gap(resume_text: str, job_description: str) -> dict:
+    """Backward-compatible entrypoint for SkillGapAnalyzerAgent."""
+    return await default_skill_gap_analyzer.run(resume_text, job_description)

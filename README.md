@@ -50,9 +50,14 @@ The final result is a responsive, highly secure web application containing a com
 
 #### 🛠️ Tech Stack
 * **Frontend:** Next.js 14, React, Tailwind CSS, Framer Motion, Lucide Icons.
-* **Backend:** Python FastAPI, Google Gemini GenAI SDK, Pydantic (Structured Outputs).
-* **Data & Storage:** ChromaDB (local Vector search), Neon PostgreSQL (via SQLModel) for persistent storage of AI sessions, SQLite (local backup).
+* **Backend:** Python FastAPI (**19 REST endpoints** including `/health` and `/api/v1/metrics`), Google Gemini GenAI SDK + Groq fallback, Pydantic (Structured Outputs).
+* **Data & Storage:** ChromaDB (session-scoped Vector retrieval), Neon PostgreSQL (via SQLModel) for persistent storage of AI sessions, SQLite (local backup).
 * **Security & Infrastructure:** Slowapi (Rate Limiting), Bcrypt (Secure Password Hashing), PyPDF (Server-side PDF Extraction), Docker Compose.
+
+#### 📊 Verified Benchmarks & Automated Tests
+* **Automated Pytest Suite (`backend/tests/test_semmal_eval.py`)**: **7 / 7 passing** — covers all endpoints, multi-user session isolation (`403`/`404` + zero ChromaDB cross-session leakage), 429 exponential-backoff retries + Groq fallback, and Resume Optimizer self-correction retries.
+* **RAG Retrieval Evaluation (`15` queries × `15` candidate profiles)**: **Recall@1 = `0.9333`**, **Recall@3 = `1.0000`**, **MRR@3 = `0.9667`**, **Avg Retrieval Latency = `1.53 ms`**.
+* **ML Keyword Scorer (`backend/models/eval_report.json`)**: **Gradient Boosting (`94.2%` accuracy, `0.944` F1)** vs. Random Forest (`80.9%` acc, `0.778` F1) and Logistic Regression (`57.9%` acc, `0.559` F1) over **13,896** ESCO skills.
 
 ---
 

@@ -31,20 +31,17 @@ export function FileUploadZone({ files, onFilesChange, disabled = false }: FileU
   const validateAndAddFiles = (newFiles: File[]) => {
     setError(null);
     const validFiles: File[] = [];
-    let hasError = false;
 
     newFiles.forEach((file) => {
-      if (file.type !== "application/pdf") {
+      const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+      if (!isPdf) {
         setError(`"${file.name}" is not a PDF.`);
-        hasError = true;
+      } else if (file.size === 0) {
+        setError(`"${file.name}" is empty.`);
       } else if (file.size > MAX_FILE_SIZE) {
         setError(`"${file.name}" exceeds the 10MB limit.`);
-        hasError = true;
-      } else {
-        // Avoid duplicates by name
-        if (!files.some((f) => f.name === file.name)) {
-          validFiles.push(file);
-        }
+      } else if (!files.some((f) => f.name === file.name)) {
+        validFiles.push(file);
       }
     });
 
@@ -68,7 +65,6 @@ export function FileUploadZone({ files, onFilesChange, disabled = false }: FileU
       const selectedFiles = Array.from(e.target.files);
       validateAndAddFiles(selectedFiles);
     }
-    // Reset input so same file can be selected again if removed
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
@@ -83,7 +79,7 @@ export function FileUploadZone({ files, onFilesChange, disabled = false }: FileU
     const k = 1024;
     const sizes = ["Bytes", "KB", "MB"];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
+    return `${parseFloat((bytes / Math.pow(k, i)).toFixed(2))} ${sizes[i]}`;
   };
 
   return (
@@ -108,14 +104,14 @@ export function FileUploadZone({ files, onFilesChange, disabled = false }: FileU
       >
         <Upload className={`w-8 h-8 mb-3 ${isDragging ? "text-[#D9A646]" : "text-[#F5EFE6]/50"}`} />
         <span className="text-sm text-[#F5EFE6]/90 font-medium">
-          Drag & drop PDFs or click to browse
+          Drag &amp; drop PDFs or click to browse
         </span>
         <span className="text-xs text-[#F5EFE6]/50 mt-1">Max 10MB per file</span>
         <input
           type="file"
           ref={fileInputRef}
           onChange={handleFileSelect}
-          accept="application/pdf"
+          accept="application/pdf,.pdf"
           multiple
           className="hidden"
           disabled={disabled}
@@ -144,12 +140,14 @@ export function FileUploadZone({ files, onFilesChange, disabled = false }: FileU
                 </div>
               </div>
               <button
+                type="button"
                 onClick={(e) => {
                   e.stopPropagation();
                   removeFile(file.name);
                 }}
                 disabled={disabled}
                 className="p-1.5 text-[#F5EFE6]/50 hover:text-rose-400 hover:bg-rose-500/10 rounded-md transition-colors disabled:opacity-50"
+                aria-label={`Remove ${file.name}`}
               >
                 <X className="w-4 h-4" />
               </button>

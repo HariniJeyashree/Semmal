@@ -4,16 +4,7 @@ import React from "react";
 import { AIMarkdownText } from "./AIMarkdownText";
 import { motion, AnimatePresence } from "framer-motion";
 import { Bot, CheckCircle2, UserCircle, ShieldAlert, BrainCircuit } from "lucide-react";
-
-interface RankingResult {
-  candidate_id: string;
-  candidate_name: string;
-  score: number;
-  reasoning: string;
-  bias_flag: boolean;
-  bias_details?: string;
-  interview_plan?: string;
-}
+import { RankingResult } from "@/lib/types";
 
 interface AgentViewerPanelProps {
   isOrchestrating: boolean;
@@ -26,7 +17,7 @@ export function AgentViewerPanel({ isOrchestrating, results }: AgentViewerPanelP
       <div className="flex items-center justify-between mb-8">
         <div className="flex items-center gap-3">
           <Bot className="w-5 h-5 text-[#D9A646]" />
-          <h2 className="text-xl font-bold font-serif text-[#F5EFE6]">Agent Reasoning & Ranking</h2>
+          <h2 className="text-xl font-bold font-serif text-[#F5EFE6]">Agent Reasoning &amp; Ranking</h2>
         </div>
         {results && !isOrchestrating && (
           <span className="text-sm text-emerald-400 bg-emerald-400/10 px-3 py-1 rounded-full flex items-center gap-1">
